@@ -202,7 +202,7 @@ footer {
 <header>
   <h1>🇨🇭 Swiss Fuel Price</h1>
   <p>Le plein au meilleur coût</p>
-  <small>Interface 1.1.0</small>
+  <small>Interface 1.2.0</small>
 </header>
 
 <main>
@@ -436,7 +436,7 @@ footer {
 </main>
 
 <footer>
-  Swiss Fuel Price 1.1.0<br>
+  Swiss Fuel Price 1.2.0<br>
   © OpenStreetMap contributors · OSRM
 </footer>
 
@@ -536,7 +536,6 @@ function updateSelectedStation() {
 function popup(station) {
 
   const box = document.createElement("div");
-
   const name = document.createElement("strong");
 
   name.textContent =
@@ -554,7 +553,6 @@ function popup(station) {
   box.appendChild(address);
 
   const item = ranked.get(station.id);
-
   const info = document.createElement("p");
 
   info.textContent = item
@@ -1238,9 +1236,7 @@ async function selectCrop(file) {
   panel.hidden = false;
 
   analyze.disabled = true;
-
   cancel.disabled = false;
-
   reset.disabled = false;
 
   let start = null;
@@ -1303,7 +1299,7 @@ async function selectCrop(file) {
 
     const s = selection();
 
-    if (!s) return;
+    if (!s || s.w === 0 || s.h === 0) return;
 
     ctx.fillStyle = "rgba(0,0,0,0.45)";
 
@@ -1350,7 +1346,6 @@ async function selectCrop(file) {
       cancel.onclick = null;
 
       drawing = false;
-
       pointerId = null;
     }
 
@@ -1407,11 +1402,8 @@ async function selectCrop(file) {
     canvas.onpointercancel = () => {
 
       drawing = false;
-
       pointerId = null;
-
       start = null;
-
       end = null;
 
       analyze.disabled = true;
@@ -1422,11 +1414,8 @@ async function selectCrop(file) {
     reset.onclick = () => {
 
       drawing = false;
-
       pointerId = null;
-
       start = null;
-
       end = null;
 
       analyze.disabled = true;
@@ -1451,9 +1440,7 @@ async function selectCrop(file) {
       }
 
       analyze.disabled = true;
-
       reset.disabled = true;
-
       cancel.disabled = true;
 
       try {
@@ -1580,7 +1567,7 @@ function fillDetectedPrices(text) {
       /\b(?:SP\s*98|BLEIFREI\s*98|SANS\s*PLOMB\s*98|98)\b/i,
 
     ocrDiesel:
-      /\b(?:DIESEL|GAZOLE)\b/i
+      /\b(?:DIESEL|GAZOLE|GASOIL)\b/i
   };
 
   const lines = text.split(/\r?\n/);
@@ -1619,7 +1606,7 @@ function fillDetectedPrices(text) {
 }
 
 // ======================================
-// PHOTOGRAPHIE ET OCR
+// APERCU DE LA PHOTO
 // ======================================
 
 function clearPreview() {
@@ -1636,6 +1623,102 @@ function clearPreview() {
   }
 }
 
+// ======================================
+// TRAITEMENT IMAGE LED - VERSION 1.2.0
+// ======================================
+
+function prepareOCRImage(img, mode) {
+
+  const canvas = document.createElement("canvas");
+
+  const scale = Math.min(
+    3,
+    2000 / Math.max(
+      img.naturalWidth,
+      img.naturalHeight
+    )
+  );
+
+  canvas.width = Math.max(
+    1,
+    Math.round(img.naturalWidth * scale)
+  );
+
+  canvas.height = Math.max(
+    1,
+    Math.round(img.naturalHeight * scale)
+  );
+
+  const ctx = canvas.getContext("2d", {
+    willReadFrequently: true
+  });
+
+  ctx.imageSmoothingEnabled = true;
+
+  ctx.imageSmoothingQuality = "high";
+
+  ctx.drawImage(
+    img,
+    0, 0,
+    canvas.width,
+    canvas.height
+  );
+
+  const image = ctx.getImageData(
+    0, 0,
+    canvas.width,
+    canvas.height
+  );
+
+  const pixels = image.data;
+
+  for (let i = 0; i < pixels.length; i += 4) {
+
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+
+    let value;
+
+    if (mode === "led") {
+
+      const bright =
+        r > 155 &&
+        r - b > 40 &&
+        g > 75;
+
+      value = bright ? 0 : 255;
+
+    } else {
+
+      const gray =
+        0.299 * r +
+        0.587 * g +
+        0.114 * b;
+
+      value = Math.max(
+        0,
+        Math.min(
+          255,
+          (gray - 128) * 2 + 128
+        )
+      );
+    }
+
+    pixels[i] = value;
+    pixels[i + 1] = value;
+    pixels[i + 2] = value;
+  }
+
+  ctx.putImageData(image, 0, 0);
+
+  return canvas;
+}
+
+// ======================================
+// PHOTOGRAPHIE ET OCR MULTIPLE
+// ======================================
+
 async function processPhoto(originalFile) {
 
   if (!originalFile || photoBusy || saving) {
@@ -1648,24 +1731,30 @@ async function processPhoto(originalFile) {
   updatePhotoButtons();
 
   el("sendPrice").disabled = true;
-
   el("saveMultiPrices").disabled = true;
 
   const message = el("ocrStatus");
+
+  const ids = [
+    "ocr95",
+    "ocr98",
+    "ocrDiesel"
+  ];
 
   el("multiPrices").hidden = true;
 
   el("multiStatus").textContent = "";
 
-  el("ocr95").value = "";
+  for (const id of ids) {
 
-  el("ocr98").value = "";
-
-  el("ocrDiesel").value = "";
+    el(id).value = "";
+  }
 
   el("price").value = "";
 
   clearPreview();
+
+  let worker = null;
 
   try {
 
@@ -1687,52 +1776,149 @@ async function processPhoto(originalFile) {
 
     el("cropPreview").hidden = false;
 
+    const img = new Image();
+
+    img.src = previewUrl;
+
+    await img.decode();
+
     message.textContent =
-      "Analyse de la zone sélectionnée...";
+      "Initialisation de la reconnaissance LED...";
 
-    const result = await Tesseract.recognize(
+    worker = await Tesseract.createWorker("eng");
 
-      file,
+    const votes = {
 
-      "eng",
+      ocr95: [],
+      ocr98: [],
+      ocrDiesel: []
+
+    };
+
+    const possible = new Set();
+
+    const passes = [
 
       {
-        logger: m => {
+        mode: "original",
+        psm: "6",
+        labels: true,
+        name: "Photo originale"
+      },
 
-          if (m.status === "recognizing text") {
+      {
+        mode: "contrast",
+        psm: "11",
+        labels: true,
+        name: "Contraste renforcé"
+      },
 
-            message.textContent =
-              "Analyse : " +
-              Math.round(m.progress * 100) +
-              "%";
+      {
+        mode: "led",
+        psm: "6",
+        labels: false,
+        name: "Chiffres lumineux"
+      }
+
+    ];
+
+    for (let i = 0; i < passes.length; i++) {
+
+      const pass = passes[i];
+
+      message.textContent =
+        "Analyse " +
+        (i + 1) +
+        "/" +
+        passes.length +
+        " — " +
+        pass.name;
+
+      let image = null;
+
+      try {
+
+        image = pass.mode === "original"
+          ? file
+          : prepareOCRImage(img, pass.mode);
+
+        await worker.setParameters({
+
+          tessedit_pageseg_mode: pass.psm,
+
+          tessedit_char_whitelist: pass.labels
+            ? ""
+            : "0123456789., "
+
+        });
+
+        const result = await worker.recognize(
+          image
+        );
+
+        const text = result.data.text || "";
+
+        for (const price of extractPrices(text)) {
+
+          possible.add(price);
+        }
+
+        if (pass.labels) {
+
+          fillDetectedPrices(text);
+
+          for (const id of ids) {
+
+            if (el(id).value) {
+
+              votes[id].push(el(id).value);
+            }
+
+            el(id).value = "";
           }
         }
+
+      } finally {
+
+        if (image instanceof HTMLCanvasElement) {
+
+          image.width = 1;
+          image.height = 1;
+        }
       }
-    );
+    }
 
-    const text = result.data.text || "";
+    let detected = 0;
 
-    const prices = extractPrices(text);
+    for (const id of ids) {
 
-    fillDetectedPrices(text);
+      const values = votes[id];
+
+      if (
+        values.length >= 2 &&
+        new Set(values).size === 1
+      ) {
+
+        el(id).value = values[0];
+
+        detected++;
+      }
+    }
 
     el("multiPrices").hidden = false;
 
-    if (prices.length) {
-
-      message.textContent =
-        "Prix possibles : " +
-        prices.join(" / ") +
-        " CHF/L. Vérifiez les carburants " +
-        "et les prix avant de confirmer.";
-
-    } else {
-
-      message.textContent =
-        "Aucun prix fiable détecté. " +
-        "Vous pouvez saisir les prix manuellement " +
-        "ou essayer une autre photo.";
-    }
+    message.textContent =
+      detected +
+      " carburant(s) reconnu(s)." +
+      (
+        possible.size
+          ? " Prix possibles : " +
+            [...possible].join(" / ") +
+            " CHF/L."
+          : " Aucun prix fiable détecté."
+      ) +
+      " Vérifiez et complétez les champs " +
+      "manuellement avant de confirmer.";
 
     el("multiPrices").scrollIntoView({
 
@@ -1745,11 +1931,26 @@ async function processPhoto(originalFile) {
   } catch (error) {
 
     message.textContent =
-      "Impossible d'analyser la photo. Réessayez.";
+      "Reconnaissance impossible. " +
+      "Vous pouvez saisir les prix manuellement.";
+
+    el("multiPrices").hidden = false;
 
     console.error(error);
 
   } finally {
+
+    if (worker) {
+
+      try {
+
+        await worker.terminate();
+
+      } catch (error) {
+
+        console.error(error);
+      }
+    }
 
     photoBusy = false;
 
