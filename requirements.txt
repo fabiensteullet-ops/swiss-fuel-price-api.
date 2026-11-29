@@ -2,3 +2,5 @@
 fastapi
 uvicorn[standard]
 psycopg[binary]==3.2.10
+openai
+python-multipart
