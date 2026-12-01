@@ -5,18 +5,25 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14532d">
+
 <title>Swiss Fuel Price</title>
 
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <style>
+
 * { box-sizing: border-box; }
+
 [hidden] { display: none !important; }
+
+html { scroll-behavior: smooth; }
 
 body {
   margin: 0;
@@ -28,7 +35,7 @@ body {
 header {
   background: #14532d;
   color: white;
-  padding: 20px;
+  padding: 22px;
 }
 
 header h1 {
@@ -42,15 +49,18 @@ main {
   max-width: 900px;
   margin: auto;
   padding: 12px;
+  padding-bottom: 90px;
 }
 
 .panel {
   background: white;
-  border-radius: 14px;
-  padding: 15px;
-  margin-bottom: 12px;
+  border-radius: 15px;
+  padding: 16px;
+  margin-bottom: 14px;
   box-shadow: 0 2px 8px #00000010;
 }
+
+h2 { font-size: 21px; }
 
 .grid {
   display: grid;
@@ -64,15 +74,17 @@ label {
   display: block;
   font-size: 13px;
   font-weight: bold;
-  margin-bottom: 5px;
+  margin: 8px 0 5px;
 }
 
 input, select {
   width: 100%;
   padding: 12px;
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 16px;
+  background: white;
+  color: #172033;
 }
 
 button {
@@ -81,76 +93,135 @@ button {
   border-radius: 9px;
   background: #15803d;
   color: white;
-  padding: 14px;
-  font-size: 16px;
+  padding: 13px;
+  font-size: 15px;
   font-weight: bold;
   margin-top: 10px;
   cursor: pointer;
 }
 
 button:disabled { opacity: .5; }
+
 .secondary { background: #334155; }
+
+.gold {
+  background: #facc15;
+  color: #422006;
+}
 
 #map {
   height: 420px;
   border-radius: 12px;
+  z-index: 1;
+}
+
+.small {
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.5;
 }
 
 .station {
-  padding: 14px;
   background: white;
   border-radius: 12px;
-  border-left: 5px solid #64748b;
+  border-left: 5px solid #94a3b8;
+  padding: 15px;
   margin-bottom: 10px;
 }
 
 .station h3 { margin: 0 0 8px; }
 
 .cost {
-  font-size: 25px;
+  font-size: 26px;
   font-weight: bold;
-  margin: 10px 0;
-}
-
-.small {
-  font-size: 13px;
-  color: #64748b;
-}
-
-.legend {
-  font-size: 12px;
-  line-height: 2;
-}
-
-#status, #reportStatus {
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  margin: 12px 0;
 }
 
 .priceBox {
   background: #f0fdf4;
   border-radius: 12px;
   padding: 15px;
-  margin-top: 15px;
-}
-
-.priceBox input {
-  margin-bottom: 15px;
 }
 
 #selectedStation {
   background: #e2e8f0;
+  border-radius: 9px;
   padding: 12px;
-  border-radius: 8px;
   font-weight: bold;
+}
+
+.searchItem {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 12px 0;
+}
+
+nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  display: flex;
+  z-index: 1000;
+  border-top: 1px solid #cbd5e1;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+nav button {
+  background: white;
+  color: #334155;
+  margin: 0;
+  padding: 10px 2px;
+  font-size: 11px;
+  border-radius: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+nav button span {
+  display: block;
+  font-size: 23px;
+  margin-bottom: 4px;
+}
+
+nav button.active {
+  color: #15803d;
+  background: #f0fdf4;
+}
+
+.periods {
+  display: flex;
+  gap: 6px;
+}
+
+.periods button {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.periods button.active {
+  background: #15803d;
+  color: white;
+}
+
+#historyChart {
+  width: 100%;
+  display: block;
+  margin-top: 15px;
+}
+
+#status, #reportStatus, #historyStatus {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 
 footer {
   text-align: center;
-  padding: 20px;
   font-size: 12px;
   color: #64748b;
+  padding: 15px;
 }
+
 </style>
 </head>
 
@@ -159,62 +230,66 @@ footer {
 <header>
   <h1>🇨🇭 Swiss Fuel Price</h1>
   <p>Le plein au meilleur coût</p>
-  <small>Interface 1.6.0</small>
+  <small>Interface 1.7.0</small>
 </header>
 
 <main>
 
-<section class="panel">
-  <strong id="stationCount">
-    Chargement des stations...
-  </strong>
+<!-- ACCUEIL -->
 
-  <button class="secondary" id="gps">
-    📍 Me localiser
-  </button>
+<section id="pageHome">
 
-  <p id="status" role="status">
-    Recherche de votre position...
-  </p>
-</section>
+<div class="panel">
 
-<section class="panel">
+<strong id="stationCount">
+  Chargement des stations...
+</strong>
+
+<button id="gps" class="secondary">
+  📍 Me localiser
+</button>
+
+<p id="status" role="status">
+  Recherche de votre position...
+</p>
+
+</div>
+
+<div class="panel">
 
 <div class="grid">
 
 <div>
-  <label for="fuel">Carburant</label>
-  <select id="fuel">
-    <option value="SP95">Essence SP95</option>
-    <option value="SP98">Essence SP98</option>
-    <option value="DIESEL">Diesel</option>
-  </select>
+<label for="fuel">Carburant</label>
+<select id="fuel">
+  <option value="SP95">Essence SP95</option>
+  <option value="SP98">Essence SP98</option>
+  <option value="DIESEL">Diesel</option>
+</select>
 </div>
 
 <div>
-  <label for="liters">Quantité (litres)</label>
-  <input id="liters" type="number"
-    value="50" min="1" max="200">
+<label for="liters">Quantité (litres)</label>
+<input id="liters" type="number"
+ value="50" min="1" max="200">
 </div>
 
 <div>
-  <label for="consumption">
-    Consommation L/100 km
-  </label>
-  <input id="consumption" type="number"
-    value="6.5" min="0.1" max="50" step="0.1">
+<label for="consumption">Consommation L/100 km</label>
+<input id="consumption" type="number"
+ value="6.5" min="0.1" max="50" step="0.1">
 </div>
 
 <div>
-  <label for="radius">Rayon de recherche</label>
-  <select id="radius">
-    <option value="5">5 km</option>
-    <option value="10" selected>10 km</option>
-    <option value="20">20 km</option>
-    <option value="30">30 km</option>
-    <option value="50">50 km</option>
-    <option value="100">100 km</option>
-  </select>
+<label for="radius">Rayon de recherche</label>
+<select id="radius">
+  <option value="5">5 km</option>
+  <option value="10" selected>10 km</option>
+  <option value="20">20 km</option>
+  <option value="30">30 km</option>
+  <option value="50">50 km</option>
+  <option value="100">100 km</option>
+</select>
 </div>
 
 </div>
@@ -223,24 +298,23 @@ footer {
   🔍 Trouver la station la plus économique
 </button>
 
-</section>
+</div>
 
-<section class="panel">
+<div class="panel">
 
 <div id="map"></div>
 
-<div class="legend">
+<p class="small">
   🟢 Économique · 🟠 Intermédiaire · 🔴 Plus chère
   <br>
   ⚪ Non classée · 🔵 Votre position
-</div>
-
-<p class="small">
-  Touchez une station pour consulter
-  ou actualiser ses prix.
 </p>
 
-</section>
+<p class="small">
+  Touchez une station pour consulter ses prix.
+</p>
+
+</div>
 
 <h2>Classement économique</h2>
 
@@ -248,46 +322,146 @@ footer {
   Lancez une recherche pour afficher les résultats.
 </div>
 
-<section class="panel" id="reportPanel">
+</section>
 
-<h2>⛽ Actualiser les prix</h2>
+<!-- RECHERCHE -->
 
-<label for="stationId">
-  Identifiant de la station
+<section id="pageSearch" hidden>
+
+<div class="panel">
+
+<h2>🔍 Rechercher une station</h2>
+
+<input id="searchInput" type="search"
+ placeholder="Nom, marque, ville, code postal...">
+
+<p id="searchCount" class="small"></p>
+
+<div id="searchResults"></div>
+
+</div>
+
+</section>
+
+<!-- FAVORIS -->
+
+<section id="pageFavorites" hidden>
+
+<div class="panel">
+
+<h2>⭐ Mes stations favorites</h2>
+
+<div id="favoriteResults"></div>
+
+</div>
+
+</section>
+
+<!-- VEHICULE -->
+
+<section id="pageVehicle" hidden>
+
+<div class="panel">
+
+<h2>🚗 Mon véhicule</h2>
+
+<form id="vehicleForm">
+
+<label for="vehicleName">Nom du véhicule</label>
+<input id="vehicleName"
+ placeholder="Ex. Volkswagen Golf" maxlength="80">
+
+<label for="vehicleFuel">Carburant</label>
+<select id="vehicleFuel">
+  <option value="SP95">Essence SP95</option>
+  <option value="SP98">Essence SP98</option>
+  <option value="DIESEL">Diesel</option>
+</select>
+
+<label for="vehicleConsumption">
+  Consommation L/100 km
 </label>
+<input id="vehicleConsumption"
+ type="number" min="0.1" max="50"
+ step="0.1" value="6.5" required>
 
-<input id="stationId" type="number"
-  min="1" step="1">
+<label for="vehicleTank">
+  Capacité du réservoir (litres)
+</label>
+<input id="vehicleTank"
+ type="number" min="1" max="200"
+ value="50" required>
 
-<p id="selectedStation">
-  Sélectionnez une station sur la carte.
+<button type="submit">
+  💾 Enregistrer mon véhicule
+</button>
+
+</form>
+
+<p id="vehicleStatus" role="status"></p>
+
+<p class="small">
+  Votre profil est enregistré sur cet appareil.
 </p>
 
-<div id="currentPrices" class="small"></div>
+</div>
+
+</section>
+
+<!-- DETAILS STATION -->
+
+<section id="pageStation" hidden>
+
+<div class="panel">
+
+<button id="backHome" class="secondary">
+  ← Retour à l'accueil
+</button>
+
+<h2 id="selectedStation">Station-service</h2>
+
+<p id="stationAddress" class="small"></p>
+
+<button id="favoriteButton" class="gold">
+  ⭐ Ajouter aux favoris
+</button>
+
+<button id="navigateButton" class="secondary">
+  🧭 Itinéraire Google Maps
+</button>
+
+<h3>Derniers prix enregistrés</h3>
+
+<div id="currentPrices"></div>
+
+</div>
+
+<div class="panel">
+
+<h2>⛽ Actualiser les prix</h2>
 
 <form id="priceForm">
 
 <div class="priceBox">
 
-<label for="price95">Essence SP95</label>
+<label for="price95">Essence SP95 — CHF/L</label>
 <input id="price95" type="number"
-  min="0.5" max="5" step="0.001"
-  placeholder="Ex. 1.750">
+ min="0.5" max="5" step="0.001"
+ inputmode="decimal" placeholder="Ex. 1.750">
 
-<label for="price98">Essence SP98</label>
+<label for="price98">Essence SP98 — CHF/L</label>
 <input id="price98" type="number"
-  min="0.5" max="5" step="0.001"
-  placeholder="Ex. 1.850">
+ min="0.5" max="5" step="0.001"
+ inputmode="decimal" placeholder="Ex. 1.850">
 
-<label for="priceDiesel">Diesel</label>
+<label for="priceDiesel">Diesel — CHF/L</label>
 <input id="priceDiesel" type="number"
-  min="0.5" max="5" step="0.001"
-  placeholder="Ex. 1.790">
+ min="0.5" max="5" step="0.001"
+ inputmode="decimal" placeholder="Ex. 1.790">
 
 <p class="small">
-  Prix en CHF par litre.
-  Laissez vides les carburants dont
-  vous ne connaissez pas le prix.
+  Renseignez uniquement les prix réellement observés.
+  Laissez les autres champs vides.
 </p>
 
 <button id="sendPrice" type="submit">
@@ -301,19 +475,71 @@ footer {
 <p id="reportStatus" role="status"></p>
 
 <p class="small">
-  Saisissez uniquement les prix réellement observés.
-  Les contributions sont communautaires
-  et non vérifiées.
+  Contributions communautaires non vérifiées.
 </p>
+
+</div>
+
+<div class="panel">
+
+<h2>📈 Historique des prix</h2>
+
+<label for="historyFuel">Carburant</label>
+<select id="historyFuel">
+  <option value="SP95">SP95</option>
+  <option value="SP98">SP98</option>
+  <option value="DIESEL">Diesel</option>
+</select>
+
+<div class="periods">
+
+<button data-days="7" class="active">7 jours</button>
+<button data-days="30">30 jours</button>
+<button data-days="90">90 jours</button>
+
+</div>
+
+<p id="historyStatus" class="small"></p>
+
+<canvas id="historyChart" height="240"
+ role="img" aria-label="Graphique des prix"></canvas>
+
+<div id="historySummary"></div>
+
+<div id="historyList"></div>
+
+</div>
 
 </section>
 
-</main>
-
 <footer>
-  Swiss Fuel Price 1.6.0<br>
+  Swiss Fuel Price 1.7.0<br>
   © OpenStreetMap contributors · OSRM
 </footer>
+
+</main>
+
+<!-- NAVIGATION -->
+
+<nav>
+
+<button data-page="Home" class="active">
+  <span>🏠</span>Accueil
+</button>
+
+<button data-page="Search">
+  <span>🔍</span>Recherche
+</button>
+
+<button data-page="Favorites">
+  <span>⭐</span>Favoris
+</button>
+
+<button data-page="Vehicle">
+  <span>🚗</span>Véhicule
+</button>
+
+</nav>
 
 <script>
 
@@ -322,20 +548,182 @@ const API =
 
 const el = id => document.getElementById(id);
 
-let position = null;
-let userMarker = null;
 let stations = [];
+let stationIndex = new Map();
 let ranked = new Map();
 let markers = new Map();
+
+let position = null;
+let userMarker = null;
+let selectedStation = null;
+
 let searching = false;
 let saving = false;
-let priceRequestId = 0;
+
+let historyDays = 7;
+let historyVersion = 0;
+let stationVersion = 0;
+
+let currentPage = "Home";
 
 const fields = [
-  { id: "price95", fuel: "SP95" },
-  { id: "price98", fuel: "SP98" },
-  { id: "priceDiesel", fuel: "DIESEL" }
+  {id:"price95", fuel:"SP95"},
+  {id:"price98", fuel:"SP98"},
+  {id:"priceDiesel", fuel:"DIESEL"}
 ];
+
+// ======================================
+// STOCKAGE LOCAL
+// ======================================
+
+function readStorage(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const savedFavorites =
+  readStorage("sfp-favorites", []);
+
+let favorites = new Set(
+  Array.isArray(savedFavorites)
+    ? savedFavorites.map(Number)
+    : []
+);
+
+let vehicle = readStorage("sfp-vehicle", null);
+
+// ======================================
+// API
+// ======================================
+
+async function request(path, options = {}) {
+
+  const response = await fetch(API + path, {
+    cache: "no-store",
+    ...options
+  });
+
+  if (!response.ok) {
+
+    let message = "Erreur API : " + response.status;
+
+    try {
+      const data = await response.json();
+
+      if (typeof data.detail === "string") {
+        message = data.detail;
+      }
+    } catch {}
+
+    throw new Error(message);
+  }
+
+  return response.json();
+}
+
+function money(value) {
+  return Number(value).toFixed(2) + " CHF";
+}
+
+function priceText(value) {
+  return Number(value).toFixed(3) + " CHF/L";
+}
+
+function dateText(value) {
+  return new Date(value).toLocaleString("fr-CH");
+}
+
+function line(container, text, className = "") {
+
+  const div = document.createElement("div");
+
+  div.className = className;
+  div.textContent = text;
+
+  container.appendChild(div);
+
+  return div;
+}
+
+function button(container, text, action, style = "") {
+
+  const btn = document.createElement("button");
+
+  btn.type = "button";
+  btn.textContent = text;
+  btn.className = style;
+  btn.onclick = action;
+
+  container.appendChild(btn);
+
+  return btn;
+}
+
+function stationName(station) {
+  return station.name || station.brand || "Station-service";
+}
+
+function addressText(station) {
+  return [
+    station.address,
+    station.postal_code,
+    station.city
+  ].filter(Boolean).join(" ");
+}
+
+// ======================================
+// NAVIGATION
+// ======================================
+
+function showPage(page) {
+
+  if (saving && page !== "Station") return;
+
+  currentPage = page;
+
+  for (const name of [
+    "Home", "Search", "Favorites", "Vehicle", "Station"
+  ]) {
+
+    el("page" + name).hidden = name !== page;
+  }
+
+  document.querySelectorAll("nav button").forEach(btn => {
+    btn.classList.toggle(
+      "active",
+      btn.dataset.page === page
+    );
+  });
+
+  if (page === "Home") {
+    requestAnimationFrame(() => map.invalidateSize());
+  }
+
+  if (page === "Search") renderSearch();
+
+  if (page === "Favorites") renderFavorites();
+
+  window.scrollTo(0, 0);
+}
+
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.onclick = () => showPage(btn.dataset.page);
+});
+
+el("backHome").onclick = () => showPage("Home");
 
 // ======================================
 // CARTE
@@ -355,42 +743,6 @@ L.tileLayer(
 
 const stationLayer = L.layerGroup().addTo(map);
 
-function status(message) {
-  el("status").textContent = message;
-}
-
-function money(value) {
-  return Number(value).toFixed(2) + " CHF";
-}
-
-async function request(path, options = {}) {
-
-  const response = await fetch(
-    API + path,
-    {
-      cache: "no-store",
-      ...options
-    }
-  );
-
-  if (!response.ok) {
-
-    let message = "Erreur API : " + response.status;
-
-    try {
-      const data = await response.json();
-
-      if (typeof data.detail === "string") {
-        message = data.detail;
-      }
-    } catch {}
-
-    throw new Error(message);
-  }
-
-  return await response.json();
-}
-
 function stationColor(id) {
 
   const item = ranked.get(Number(id));
@@ -402,58 +754,35 @@ function stationColor(id) {
   return "#f59e0b";
 }
 
-function stationName(station) {
-
-  return [
-    station.name || "Station-service",
-    station.address,
-    station.city
-  ].filter(Boolean).join(" — ");
-}
-
 function popup(station) {
 
   const box = document.createElement("div");
 
-  const name = document.createElement("strong");
-
-  name.textContent = stationName(station);
-
-  box.appendChild(name);
-
-  const info = document.createElement("p");
+  line(box, stationName(station));
+  line(box, addressText(station), "small");
 
   const item = ranked.get(Number(station.id));
 
-  info.textContent = item
-    ? Number(item.price).toFixed(3) +
-      " CHF/L — Total : " + money(item.total_cost)
-    : "Consultez les derniers prix enregistrés.";
+  if (item) {
+    line(box, priceText(item.price));
+    line(box, "Coût total : " + money(item.total_cost));
+  }
 
-  box.appendChild(info);
-
-  const button = document.createElement("button");
-
-  button.textContent = "Consulter / actualiser les prix";
-
-  button.onclick = () => {
-
-    if (saving) return;
-
-    el("stationId").value = station.id;
-
-    updateSelectedStation();
-
-    map.closePopup();
-
-    el("reportPanel").scrollIntoView({
-      behavior: "smooth"
-    });
-  };
-
-  box.appendChild(button);
+  button(
+    box,
+    "Consulter / actualiser les prix",
+    () => openStation(station.id)
+  );
 
   return box;
+}
+
+function validCoords(station) {
+
+  return station.latitude != null &&
+    station.longitude != null &&
+    Number.isFinite(Number(station.latitude)) &&
+    Number.isFinite(Number(station.longitude));
 }
 
 function drawStations() {
@@ -463,20 +792,13 @@ function drawStations() {
 
   for (const station of stations) {
 
-    if (station.latitude == null ||
-        station.longitude == null) continue;
+    if (!validCoords(station)) continue;
 
-    const lat = Number(station.latitude);
-    const lon = Number(station.longitude);
     const id = Number(station.id);
-
-    if (!Number.isFinite(lat) ||
-        !Number.isFinite(lon)) continue;
-
     const color = stationColor(id);
 
     const marker = L.circleMarker(
-      [lat, lon],
+      [station.latitude, station.longitude],
       {
         radius: ranked.has(id) ? 8 : 5,
         color: color,
@@ -492,6 +814,30 @@ function drawStations() {
   }
 }
 
+function showOnMap(station) {
+
+  if (!validCoords(station)) {
+    alert("Coordonnées indisponibles.");
+    return;
+  }
+
+  showPage("Home");
+
+  requestAnimationFrame(() => {
+
+    map.invalidateSize();
+
+    map.setView(
+      [station.latitude, station.longitude],
+      16
+    );
+
+    el("map").scrollIntoView();
+
+    markers.get(Number(station.id))?.openPopup();
+  });
+}
+
 async function loadStations() {
 
   try {
@@ -500,22 +846,26 @@ async function loadStations() {
 
     stations = data.items || [];
 
+    stationIndex = new Map(
+      stations.map(s => [Number(s.id), s])
+    );
+
     el("stationCount").textContent =
       (data.total ?? stations.length) +
       " stations référencées";
 
     drawStations();
 
-    if (el("stationId").value) {
-      updateSelectedStation();
-    }
+    if (currentPage === "Search") renderSearch();
+
+    if (currentPage === "Favorites") renderFavorites();
 
   } catch (error) {
 
     el("stationCount").textContent =
       "Impossible de charger les stations";
 
-    status(error.message);
+    el("status").textContent = error.message;
   }
 }
 
@@ -526,11 +876,14 @@ async function loadStations() {
 function locate(autoCompare = false) {
 
   if (!navigator.geolocation) {
-    status("GPS indisponible.");
+
+    el("status").textContent = "GPS indisponible.";
+
     return;
   }
 
-  status("Recherche de votre position...");
+  el("status").textContent =
+    "Recherche de votre position...";
 
   navigator.geolocation.getCurrentPosition(
 
@@ -546,9 +899,7 @@ function locate(autoCompare = false) {
         position.longitude
       ];
 
-      if (userMarker) {
-        map.removeLayer(userMarker);
-      }
+      if (userMarker) map.removeLayer(userMarker);
 
       userMarker = L.circleMarker(coords, {
         radius: 10,
@@ -559,16 +910,16 @@ function locate(autoCompare = false) {
 
       map.setView(coords, 13);
 
-      status("Position GPS trouvée.");
+      el("status").textContent =
+        "Position GPS trouvée.";
 
       if (autoCompare) compare();
     },
 
     () => {
-      status(
-        "GPS indisponible. Autorisez la localisation " +
-        "dans Chrome puis réessayez."
-      );
+
+      el("status").textContent =
+        "Autorisez la localisation GPS puis réessayez.";
     },
 
     {
@@ -579,8 +930,10 @@ function locate(autoCompare = false) {
   );
 }
 
+el("gps").onclick = () => locate();
+
 // ======================================
-// COMPARATEUR ECONOMIQUE
+// COMPARATEUR
 // ======================================
 
 async function compare() {
@@ -593,14 +946,14 @@ async function compare() {
   }
 
   const liters = Number(el("liters").value);
-
-  const consumption =
-    Number(el("consumption").value);
+  const consumption = Number(el("consumption").value);
 
   if (!(liters >= 1 && liters <= 200) ||
       !(consumption >= 0.1 && consumption <= 50)) {
 
-    status("Vérifiez la quantité et la consommation.");
+    el("status").textContent =
+      "Vérifiez la quantité et la consommation.";
+
     return;
   }
 
@@ -609,23 +962,23 @@ async function compare() {
   el("compare").disabled = true;
 
   ranked.clear();
-
   drawStations();
 
-  el("results").textContent =
-    "Calcul en cours...";
+  el("results").textContent = "Calcul en cours...";
 
-  status("Calcul des trajets et des coûts...");
+  el("status").textContent =
+    "Calcul des trajets et des coûts...";
 
   const params = new URLSearchParams({
 
     latitude: position.latitude,
     longitude: position.longitude,
     fuel_type: el("fuel").value,
-    radius_km: el("radius").value,
     liters: liters,
     consumption: consumption,
+    radius_km: el("radius").value,
     freshness_days: 7,
+    distance_mode: "road",
     limit: 200
 
   });
@@ -633,35 +986,39 @@ async function compare() {
   try {
 
     const data = await request(
-      "/stations/cheapest?" + params.toString()
+      "/stations/cheapest?" + params
     );
 
     const items = data.items || [];
 
     ranked = new Map(
-      items.map(item => [Number(item.id), item])
+      items.map(s => [Number(s.id), s])
     );
 
     drawStations();
+    renderRanking(items);
 
-    renderResults(items);
-
-    status(
+    el("status").textContent =
       items.length + " stations comparées — " +
       (
         data.distance_type === "road"
           ? "Itinéraires routiers OSRM"
-          : "Distances estimées hors routage"
-      )
-    );
+          : "Distances estimées"
+      ) +
+      (
+        data.excluded_unroutable
+          ? " — " + data.excluded_unroutable +
+            " stations sans trajet exploitable"
+          : ""
+      );
 
   } catch (error) {
 
-    status(error.message);
+    el("status").textContent = error.message;
 
     el("results").textContent =
-      "Comparaison indisponible. Réessayez " +
-      "ou réduisez le rayon de recherche.";
+      "Comparaison indisponible. " +
+      "Réessayez ou réduisez le rayon.";
 
   } finally {
 
@@ -670,7 +1027,9 @@ async function compare() {
   }
 }
 
-function renderResults(items) {
+el("compare").onclick = compare;
+
+function renderRanking(items) {
 
   const container = el("results");
 
@@ -680,7 +1039,7 @@ function renderResults(items) {
 
     container.textContent =
       "Aucune station avec un prix récent " +
-      "dans ce rayon.";
+      "et un trajet exploitable dans ce rayon.";
 
     return;
   }
@@ -694,68 +1053,54 @@ function renderResults(items) {
     card.style.borderLeftColor =
       stationColor(item.id);
 
-    function line(text, className = "") {
-
-      const div = document.createElement("div");
-
-      div.className = className;
-      div.textContent = text;
-
-      card.appendChild(div);
-    }
-
     const title = document.createElement("h3");
 
     title.textContent =
-      "#" + item.rank + " — " + item.name;
+      "#" + item.rank + " — " + stationName(item);
 
     card.appendChild(title);
 
     if (item.rank === 1) {
-      line("🏆 Meilleur coût parmi les résultats");
+      line(card, "🏆 Meilleur coût parmi les résultats");
     }
 
-    line(money(item.total_cost), "cost");
+    line(card, money(item.total_cost), "cost");
+
+    line(card, "Carburant : " + priceText(item.price));
+
+    line(card, "Plein : " + money(item.fill_cost));
+
+    line(card, "Déplacement : " + money(item.trip_cost));
 
     line(
-      "Carburant : " +
-      Number(item.price).toFixed(3) +
-      " CHF/L"
-    );
-
-    line("Plein : " + money(item.fill_cost));
-
-    line(
-      "Déplacement : " + money(item.trip_cost)
-    );
-
-    line(
+      card,
       "Distance aller-retour : " +
-      Number(item.round_trip_km).toFixed(2) +
-      " km"
+      Number(item.round_trip_km).toFixed(2) + " km"
     );
 
     if (item.round_trip_minutes != null) {
 
       line(
-        "Temps aller-retour estimé : " +
+        card,
+        "Temps estimé : " +
         Number(item.round_trip_minutes).toFixed(1) +
         " min"
       );
     }
 
-    const saving = Number(item.savings_vs_nearest);
+    if (item.savings_vs_nearest != null) {
 
-    if (item.savings_vs_nearest != null &&
-        Number.isFinite(saving)) {
+      const savings = Number(item.savings_vs_nearest);
 
       line(
-        saving >= 0
-          ? "Économie : " + money(saving)
-          : "Surcoût : " + money(-saving)
+        card,
+        savings >= 0
+          ? "Économie : " + money(savings)
+          : "Surcoût : " + money(-savings)
       );
 
       line(
+        card,
         "Par rapport à la station de référence",
         "small"
       );
@@ -764,106 +1109,302 @@ function renderResults(items) {
     if (item.reported_at) {
 
       line(
-        "Prix signalé : " +
-        new Date(item.reported_at)
-          .toLocaleString("fr-CH"),
+        card,
+        "Prix signalé : " + dateText(item.reported_at),
         "small"
       );
     }
 
     line(
+      card,
       item.verified
         ? "Prix vérifié"
         : "Prix communautaire non vérifié",
       "small"
     );
 
-    const button = document.createElement("button");
+    button(card, "📍 Voir sur la carte", () => {
+      showOnMap(item);
+    });
 
-    button.textContent = "Voir sur la carte";
+    button(card, "⛽ Consulter la station", () => {
+      openStation(item.id);
+    }, "secondary");
 
-    button.onclick = () => {
-
-      map.setView(
-        [item.latitude, item.longitude],
-        16
-      );
-
-      el("map").scrollIntoView({
-        behavior: "smooth"
-      });
-
-      markers.get(Number(item.id))?.openPopup();
-    };
-
-    card.appendChild(button);
+    button(card, "🧭 Itinéraire", () => {
+      navigateTo(item);
+    }, "secondary");
 
     container.appendChild(card);
   }
 }
 
 // ======================================
-// SELECTION DE LA STATION
+// RECHERCHE
 // ======================================
 
-function getStationId() {
+function normalize(value) {
 
-  const id = Number(el("stationId").value);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
-
-    throw new Error(
-      "Sélectionnez une station sur la carte."
-    );
-  }
-
-  if (!stations.some(s => Number(s.id) === id)) {
-
-    throw new Error("Station inconnue.");
-  }
-
-  return id;
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
-function clearPriceFields() {
+function stationCard(container, station) {
 
-  for (const field of fields) {
-    el(field.id).value = "";
-  }
-}
+  const card = document.createElement("div");
 
-async function updateSelectedStation(
-  clearFields = true
-) {
+  card.className = "searchItem";
 
-  const requestId = ++priceRequestId;
+  const name = document.createElement("strong");
 
-  const id = Number(el("stationId").value);
+  name.textContent = stationName(station);
 
-  const station = stations.find(
-    s => Number(s.id) === id
+  card.appendChild(name);
+
+  line(card, addressText(station), "small");
+
+  line(card, "ID : " + station.id, "small");
+
+  button(
+    card,
+    "Consulter les prix",
+    () => openStation(station.id)
   );
 
-  if (clearFields) {
-    clearPriceFields();
-    el("reportStatus").textContent = "";
-  }
+  button(
+    card,
+    "Voir sur la carte",
+    () => showOnMap(station),
+    "secondary"
+  );
 
-  el("currentPrices").replaceChildren();
+  button(
+    card,
+    favorites.has(Number(station.id))
+      ? "★ Retirer des favoris"
+      : "☆ Ajouter aux favoris",
+    () => toggleFavorite(station.id),
+    "gold"
+  );
 
-  if (!station) {
+  container.appendChild(card);
+}
 
-    el("selectedStation").textContent =
-      "Sélectionnez une station sur la carte.";
+function renderSearch() {
+
+  const container = el("searchResults");
+
+  container.replaceChildren();
+
+  const query = normalize(el("searchInput").value).trim();
+
+  if (!query) {
+
+    el("searchCount").textContent =
+      "Saisissez un nom, une commune ou un code postal.";
 
     return;
   }
 
-  el("selectedStation").textContent =
-    stationName(station) + " — ID " + id;
+  const words = query.split(/\s+/);
 
-  el("currentPrices").textContent =
-    "Chargement des derniers prix...";
+  const results = stations.filter(station => {
+
+    const text = normalize([
+      station.name,
+      station.brand,
+      station.address,
+      station.city,
+      station.postal_code,
+      station.id
+    ].filter(Boolean).join(" "));
+
+    return words.every(word => text.includes(word));
+  });
+
+  el("searchCount").textContent =
+    results.length + " résultat(s)" +
+    (results.length > 50 ? " — 50 affichés" : "");
+
+  for (const station of results.slice(0, 50)) {
+    stationCard(container, station);
+  }
+}
+
+el("searchInput").addEventListener("input", renderSearch);
+
+// ======================================
+// FAVORIS
+// ======================================
+
+function toggleFavorite(id) {
+
+  id = Number(id);
+
+  const updated = new Set(favorites);
+
+  if (updated.has(id)) {
+    updated.delete(id);
+  } else {
+    updated.add(id);
+  }
+
+  if (!writeStorage("sfp-favorites", [...updated])) {
+
+    alert("Impossible de sauvegarder les favoris.");
+
+    return;
+  }
+
+  favorites = updated;
+
+  updateFavoriteButton();
+
+  if (currentPage === "Favorites") renderFavorites();
+
+  if (currentPage === "Search") renderSearch();
+}
+
+function renderFavorites() {
+
+  const container = el("favoriteResults");
+
+  container.replaceChildren();
+
+  if (!favorites.size) {
+
+    container.textContent =
+      "Vous n'avez pas encore de station favorite.";
+
+    return;
+  }
+
+  for (const id of favorites) {
+
+    const station = stationIndex.get(id);
+
+    if (station) {
+
+      stationCard(container, station);
+
+    } else {
+
+      line(container, "Station " + id + " indisponible.");
+
+      button(
+        container,
+        "Retirer des favoris",
+        () => toggleFavorite(id),
+        "secondary"
+      );
+    }
+  }
+}
+
+function updateFavoriteButton() {
+
+  if (!selectedStation) return;
+
+  el("favoriteButton").textContent =
+    favorites.has(Number(selectedStation.id))
+      ? "★ Retirer des favoris"
+      : "☆ Ajouter aux favoris";
+}
+
+el("favoriteButton").onclick = () => {
+
+  if (selectedStation) {
+    toggleFavorite(selectedStation.id);
+  }
+};
+
+// ======================================
+// GOOGLE MAPS
+// ======================================
+
+function navigateTo(station) {
+
+  if (!validCoords(station)) {
+
+    alert("Coordonnées indisponibles.");
+
+    return;
+  }
+
+  const destination =
+    station.latitude + "," + station.longitude;
+
+  const url =
+    "https://www.google.com/maps/dir/?api=1" +
+    "&destination=" + encodeURIComponent(destination) +
+    "&travelmode=driving";
+
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+el("navigateButton").onclick = () => {
+
+  if (selectedStation) navigateTo(selectedStation);
+};
+
+// ======================================
+// DETAILS STATION
+// ======================================
+
+function openStation(id) {
+
+  if (saving) return;
+
+  const station = stationIndex.get(Number(id));
+
+  if (!station) {
+
+    alert("Station introuvable.");
+
+    return;
+  }
+
+  selectedStation = station;
+
+  ++stationVersion;
+  ++historyVersion;
+
+  el("selectedStation").textContent =
+    stationName(station) + " — ID " + station.id;
+
+  el("stationAddress").textContent =
+    addressText(station);
+
+  for (const field of fields) {
+    el(field.id).value = "";
+  }
+
+  el("reportStatus").textContent = "";
+
+  el("historyFuel").value = el("fuel").value;
+
+  updateFavoriteButton();
+
+  map.closePopup();
+
+  showPage("Station");
+
+  loadCurrentPrices();
+  loadHistory();
+}
+
+async function loadCurrentPrices() {
+
+  if (!selectedStation) return;
+
+  const version = ++stationVersion;
+  const id = selectedStation.id;
+
+  const container = el("currentPrices");
+
+  container.textContent = "Chargement des prix...";
 
   try {
 
@@ -871,13 +1412,11 @@ async function updateSelectedStation(
       "/stations/" + id + "/prices"
     );
 
-    if (requestId !== priceRequestId) return;
-
-    const items = data.items || [];
-
-    const container = el("currentPrices");
+    if (version !== stationVersion) return;
 
     container.replaceChildren();
+
+    const items = data.items || [];
 
     if (!items.length) {
 
@@ -887,40 +1426,31 @@ async function updateSelectedStation(
       return;
     }
 
-    const title = document.createElement("strong");
+    for (const fuel of ["SP95", "SP98", "DIESEL"]) {
 
-    title.textContent = "Derniers prix enregistrés :";
+      const item = items.find(p => p.fuel_type === fuel);
 
-    container.appendChild(title);
+      if (!item) continue;
 
-    for (const item of items) {
+      line(container, fuel + " : " + priceText(item.price));
 
-      const p = document.createElement("p");
-
-      const date = item.reported_at
-        ? new Date(item.reported_at)
-            .toLocaleString("fr-CH")
-        : "Date inconnue";
-
-      p.textContent =
-        item.fuel_type + " : " +
-        Number(item.price).toFixed(3) +
-        " CHF/L — " + date;
-
-      container.appendChild(p);
+      line(
+        container,
+        "Signalé le " + dateText(item.reported_at),
+        "small"
+      );
     }
 
   } catch (error) {
 
-    if (requestId !== priceRequestId) return;
+    if (version !== stationVersion) return;
 
-    el("currentPrices").textContent =
-      "Impossible de consulter les derniers prix.";
+    container.textContent = error.message;
   }
 }
 
 // ======================================
-// ENREGISTREMENT MANUEL
+// ENREGISTREMENT DES PRIX
 // ======================================
 
 function setSaving(value) {
@@ -928,170 +1458,466 @@ function setSaving(value) {
   saving = value;
 
   el("sendPrice").disabled = value;
-  el("stationId").disabled = value;
+  el("backHome").disabled = value;
 
   for (const field of fields) {
     el(field.id).disabled = value;
   }
 }
 
-async function savePrice(stationId, fuel, price) {
+el("priceForm").addEventListener("submit", async event => {
 
-  return await request("/prices", {
+  event.preventDefault();
 
-    method: "POST",
+  if (saving || !selectedStation) return;
 
-    headers: {
-      "Content-Type": "application/json"
-    },
+  const message = el("reportStatus");
+  const station = selectedStation;
 
-    body: JSON.stringify({
+  const entries = [];
 
-      station_id: stationId,
-      fuel_type: fuel,
-      price: price
+  for (const field of fields) {
 
-    })
-  });
-}
+    const input = el(field.id);
 
-el("priceForm").addEventListener(
-  "submit",
-  async event => {
+    if (!input.value.trim()) continue;
 
-    event.preventDefault();
+    const price = Number(input.value);
 
-    if (saving) return;
-
-    const message = el("reportStatus");
-
-    try {
-
-      const stationId = getStationId();
-
-      const station = stations.find(
-        s => Number(s.id) === stationId
-      );
-
-      const entries = [];
-
-      for (const field of fields) {
-
-        const input = el(field.id);
-
-        if (!input.value.trim()) continue;
-
-        const price = Number(input.value);
-
-        if (!Number.isFinite(price) ||
-            price < 0.5 ||
-            price > 5 ||
-            !input.checkValidity()) {
-
-          throw new Error(
-            "Prix invalide pour " + field.fuel
-          );
-        }
-
-        entries.push({
-          ...field,
-          price: price
-        });
-      }
-
-      if (!entries.length) {
-
-        throw new Error(
-          "Saisissez au moins un prix."
-        );
-      }
-
-      const summary = entries.map(
-        entry =>
-          entry.fuel + " : " +
-          entry.price.toFixed(3) + " CHF/L"
-      ).join("\n");
-
-      if (!confirm(
-        "Confirmer les prix pour :\n" +
-        stationName(station) +
-        " (ID " + stationId + ")\n\n" +
-        summary
-      )) return;
-
-      setSaving(true);
-
-      const saved = [];
-      const failed = [];
-
-      for (const entry of entries) {
-
-        message.textContent =
-          "Enregistrement : " + entry.fuel;
-
-        try {
-
-          await savePrice(
-            stationId,
-            entry.fuel,
-            entry.price
-          );
-
-          saved.push(entry.fuel);
-
-          el(entry.id).value = "";
-
-        } catch (error) {
-
-          failed.push(
-            entry.fuel + " : " + error.message
-          );
-        }
-      }
+    if (!Number.isFinite(price) ||
+        price < 0.5 ||
+        price > 5 ||
+        !input.checkValidity()) {
 
       message.textContent =
-        saved.length + " prix enregistré(s)." +
-        (
-          failed.length
-            ? " Échecs : " + failed.join(" / ") +
-              ". Vérifiez les prix enregistrés avant de réessayer."
-            : " Merci pour votre contribution !"
-        );
+        "Prix invalide pour " + field.fuel;
 
-      if (saved.length) {
-
-        await updateSelectedStation(false);
-
-        if (position) compare();
-      }
-
-    } catch (error) {
-
-      message.textContent = error.message;
-
-    } finally {
-
-      setSaving(false);
+      return;
     }
+
+    entries.push({...field, price});
   }
-);
+
+  if (!entries.length) {
+
+    message.textContent =
+      "Saisissez au moins un prix.";
+
+    return;
+  }
+
+  const summary = entries.map(entry =>
+    entry.fuel + " : " + priceText(entry.price)
+  ).join("\n");
+
+  if (!confirm(
+    "Confirmer les prix pour " +
+    stationName(station) +
+    " (ID " + station.id + ")\n\n" +
+    summary
+  )) return;
+
+  setSaving(true);
+
+  const saved = [];
+  const failed = [];
+
+  try {
+
+    for (const entry of entries) {
+
+      message.textContent =
+        "Enregistrement : " + entry.fuel;
+
+      try {
+
+        await request("/prices", {
+
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json"
+          },
+
+          body: JSON.stringify({
+
+            station_id: station.id,
+            fuel_type: entry.fuel,
+            price: entry.price
+
+          })
+        });
+
+        saved.push(entry.fuel);
+
+        el(entry.id).value = "";
+
+      } catch (error) {
+
+        failed.push(entry.fuel + " : " + error.message);
+      }
+    }
+
+    message.textContent =
+      saved.length + " prix enregistré(s)." +
+      (
+        failed.length
+          ? " Échecs : " + failed.join(" / ") +
+            ". Vérifiez les prix avant de réessayer."
+          : " Merci pour votre contribution !"
+      );
+
+    if (saved.length) {
+
+      await loadCurrentPrices();
+      await loadHistory();
+
+      if (position) compare();
+    }
+
+  } finally {
+
+    setSaving(false);
+  }
+});
 
 // ======================================
-// BOUTONS
+// HISTORIQUE
 // ======================================
 
-el("stationId").addEventListener(
-  "input",
-  () => updateSelectedStation()
-);
+document.querySelectorAll("[data-days]").forEach(btn => {
 
-el("gps").onclick = () => locate();
+  btn.onclick = () => {
 
-el("compare").onclick = compare;
+    historyDays = Number(btn.dataset.days);
+
+    document.querySelectorAll("[data-days]").forEach(b => {
+      b.classList.toggle("active", b === btn);
+    });
+
+    loadHistory();
+  };
+});
+
+el("historyFuel").onchange = loadHistory;
+
+async function loadHistory() {
+
+  if (!selectedStation) return;
+
+  const version = ++historyVersion;
+
+  const stationId = selectedStation.id;
+  const fuel = el("historyFuel").value;
+  const days = historyDays;
+
+  el("historyStatus").textContent =
+    "Chargement de l'historique...";
+
+  el("historySummary").replaceChildren();
+  el("historyList").replaceChildren();
+
+  el("historyChart").hidden = true;
+
+  try {
+
+    const params = new URLSearchParams({
+      fuel_type: fuel,
+      limit: 1000
+    });
+
+    const data = await request(
+      "/stations/" + stationId +
+      "/prices/history?" + params
+    );
+
+    if (version !== historyVersion) return;
+
+    const now = Date.now();
+
+    const cutoff =
+      now - days * 24 * 60 * 60 * 1000;
+
+    const raw = data.items || [];
+
+    const items = raw.map(item => ({
+      price: Number(item.price),
+      time: new Date(item.reported_at).getTime()
+    })).filter(item =>
+      Number.isFinite(item.price) &&
+      Number.isFinite(item.time) &&
+      item.time >= cutoff &&
+      item.time <= now
+    ).sort((a,b) => a.time - b.time);
+
+    if (!items.length) {
+
+      el("historyStatus").textContent =
+        "Aucun prix enregistré sur cette période.";
+
+      return;
+    }
+
+    el("historyStatus").textContent =
+      items.length + " relevé(s) sur " + days + " jours." +
+      (
+        raw.length >= 1000
+          ? " Historique limité aux 1 000 derniers relevés."
+          : ""
+      );
+
+    const prices = items.map(item => item.price);
+
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+
+    const last = items[items.length - 1].price;
+    const first = items[0].price;
+
+    const summary = el("historySummary");
+
+    line(summary, "Dernier prix : " + priceText(last));
+
+    line(summary, "Minimum : " + priceText(min));
+
+    line(summary, "Maximum : " + priceText(max));
+
+    if (items.length > 1) {
+
+      const delta = last - first;
+
+      line(
+        summary,
+        "Évolution entre les relevés : " +
+        (delta > 0 ? "+" : "") +
+        delta.toFixed(3) + " CHF/L"
+      );
+    }
+
+    drawHistory(items, cutoff, now);
+
+    const list = el("historyList");
+
+    for (const item of items.slice(-10).reverse()) {
+
+      const row = document.createElement("div");
+
+      row.className = "searchItem";
+
+      line(row, priceText(item.price));
+
+      line(
+        row,
+        new Date(item.time).toLocaleString("fr-CH"),
+        "small"
+      );
+
+      list.appendChild(row);
+    }
+
+  } catch (error) {
+
+    if (version !== historyVersion) return;
+
+    el("historyStatus").textContent = error.message;
+  }
+}
+
+// ======================================
+// GRAPHIQUE DES PRIX
+// ======================================
+
+function drawHistory(items, start, end) {
+
+  const canvas = el("historyChart");
+
+  canvas.hidden = false;
+
+  const width = Math.max(
+    250,
+    canvas.clientWidth || 300
+  );
+
+  const height = 240;
+
+  const ratio = window.devicePixelRatio || 1;
+
+  canvas.style.height = height + "px";
+
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.scale(ratio, ratio);
+
+  const left = 55;
+  const right = width - 15;
+  const top = 20;
+  const bottom = height - 35;
+
+  const values = items.map(item => item.price);
+
+  const min = Math.min(...values) - 0.01;
+  const max = Math.max(...values) + 0.01;
+
+  const x = time =>
+    left + (time - start) / (end - start) *
+    (right - left);
+
+  const y = price =>
+    bottom - (price - min) / (max - min) *
+    (bottom - top);
+
+  ctx.clearRect(0, 0, width, height);
+
+  ctx.font = "11px Arial";
+
+  for (let i = 0; i <= 4; i++) {
+
+    const value = min + (max - min) * i / 4;
+
+    const yy = y(value);
+
+    ctx.strokeStyle = "#e2e8f0";
+
+    ctx.beginPath();
+    ctx.moveTo(left, yy);
+    ctx.lineTo(right, yy);
+    ctx.stroke();
+
+    ctx.fillStyle = "#64748b";
+
+    ctx.fillText(value.toFixed(3), 5, yy + 4);
+  }
+
+  ctx.strokeStyle = "#15803d";
+  ctx.lineWidth = 2.5;
+
+  ctx.beginPath();
+
+  items.forEach((item, i) => {
+
+    if (i === 0) {
+
+      ctx.moveTo(x(item.time), y(item.price));
+
+    } else {
+
+      ctx.lineTo(x(item.time), y(item.price));
+    }
+  });
+
+  ctx.stroke();
+
+  ctx.fillStyle = "#15803d";
+
+  for (const item of items) {
+
+    ctx.beginPath();
+
+    ctx.arc(
+      x(item.time),
+      y(item.price),
+      3,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#64748b";
+
+  ctx.fillText(
+    new Date(start).toLocaleDateString("fr-CH"),
+    left,
+    height - 10
+  );
+
+  ctx.textAlign = "right";
+
+  ctx.fillText(
+    "Aujourd'hui",
+    right,
+    height - 10
+  );
+
+  ctx.textAlign = "left";
+}
+
+// ======================================
+// PROFIL VEHICULE
+// ======================================
+
+function applyVehicle() {
+
+  if (!vehicle) return;
+
+  el("vehicleName").value = vehicle.name || "";
+
+  el("vehicleFuel").value = vehicle.fuel;
+
+  el("vehicleConsumption").value = vehicle.consumption;
+
+  el("vehicleTank").value = vehicle.tank;
+
+  el("fuel").value = vehicle.fuel;
+
+  el("consumption").value = vehicle.consumption;
+
+  el("liters").value = vehicle.tank;
+}
+
+el("vehicleForm").addEventListener("submit", event => {
+
+  event.preventDefault();
+
+  const updated = {
+
+    name: el("vehicleName").value.trim(),
+
+    fuel: el("vehicleFuel").value,
+
+    consumption:
+      Number(el("vehicleConsumption").value),
+
+    tank:
+      Number(el("vehicleTank").value)
+  };
+
+  if (!(updated.consumption >= 0.1 &&
+        updated.consumption <= 50) ||
+      !(updated.tank >= 1 && updated.tank <= 200)) {
+
+    el("vehicleStatus").textContent =
+      "Vérifiez les valeurs du véhicule.";
+
+    return;
+  }
+
+  if (!writeStorage("sfp-vehicle", updated)) {
+
+    el("vehicleStatus").textContent =
+      "Impossible de sauvegarder le profil.";
+
+    return;
+  }
+
+  vehicle = updated;
+
+  applyVehicle();
+
+  el("vehicleStatus").textContent =
+    "✅ Véhicule enregistré. " +
+    "Paramètres du comparateur actualisés.";
+});
 
 // ======================================
 // DEMARRAGE
 // ======================================
+
+applyVehicle();
 
 loadStations();
 
@@ -1103,7 +1929,6 @@ if ("serviceWorker" in navigator) {
 
     navigator.serviceWorker
       .register("./service-worker.js")
-      .then(() => console.log("Service worker OK"))
       .catch(error => console.error(error));
   });
 }
