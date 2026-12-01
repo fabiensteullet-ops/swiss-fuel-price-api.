@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "swiss-fuel-price-v1.6.0";
+const CACHE_NAME = "swiss-fuel-price-v1.7.0";
 
 const APP_FILES = [
   "./",
@@ -7,19 +7,18 @@ const APP_FILES = [
 ];
 
 // INSTALLATION
-self.addEventListener("install", event => {
 
+self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(APP_FILES))
       .then(() => self.skipWaiting())
   );
-
 });
 
 // SUPPRESSION DES ANCIENS CACHES
-self.addEventListener("activate", event => {
 
+self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(
@@ -32,27 +31,29 @@ self.addEventListener("activate", event => {
       ))
       .then(() => self.clients.claim())
   );
-
 });
 
-// GESTION DES REQUETES
+// CHARGEMENT DE L'APPLICATION
+
 self.addEventListener("fetch", event => {
 
   const request = event.request;
   const url = new URL(request.url);
 
-  // Ne jamais mettre les prix API en cache
-  if (request.method !== "GET") return;
+  // Ne jamais mettre les API en cache
 
-  if (url.pathname.includes("/api/")) return;
+  if (
+    request.method !== "GET" ||
+    url.pathname.startsWith("/api/") ||
+    url.origin !== self.location.origin
+  ) {
+    return;
+  }
 
-  if (url.origin !== self.location.origin) return;
+  // Toujours privilégier la version en ligne
 
-  // Toujours privilegier la version en ligne
   event.respondWith(
-
     fetch(request)
-
       .then(response => {
 
         if (response.ok) {
@@ -62,13 +63,10 @@ self.addEventListener("fetch", event => {
           caches.open(CACHE_NAME)
             .then(cache => cache.put(request, copy))
             .catch(() => {});
-
         }
 
         return response;
-
       })
-
       .catch(async () => {
 
         const cache = await caches.open(CACHE_NAME);
@@ -79,24 +77,15 @@ self.addEventListener("fetch", event => {
 
         if (request.mode === "navigate") {
 
-          const fallback = await cache.match("./index.html");
+          const page = await cache.match("./index.html");
 
-          if (fallback) return fallback;
-
+          if (page) return page;
         }
 
         return new Response(
           "Connexion Internet indisponible",
-          {
-            status: 503,
-            headers: {
-              "Content-Type": "text/plain; charset=utf-8"
-            }
-          }
+          {status: 503}
         );
-
       })
-
   );
-
 });
