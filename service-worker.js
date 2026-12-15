@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "swiss-fuel-price-v1.7.0";
+const CACHE_NAME = "swiss-fuel-price-v1.8.0";
 
 const APP_FILES = [
   "./",
@@ -40,8 +40,6 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Ne jamais mettre les API en cache
-
   if (
     request.method !== "GET" ||
     url.pathname.startsWith("/api/") ||
@@ -49,8 +47,6 @@ self.addEventListener("fetch", event => {
   ) {
     return;
   }
-
-  // Toujours privilégier la version en ligne
 
   event.respondWith(
     fetch(request)
