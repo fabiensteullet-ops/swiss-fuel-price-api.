@@ -20,10 +20,44 @@
     <input type="file" id="ocrFile"
       accept="image/*" hidden>
 
-    <img id="ocrPreview" hidden
-      style="width:100%;max-height:350px;
-      object-fit:contain;margin-top:12px;
-      border-radius:10px;">
+    <div id="ocrTools" hidden>
+
+      <label for="ocrMode">
+        Type de reconnaissance
+      </label>
+
+      <select id="ocrMode">
+        <option value="led">
+          Panneau numérique LED
+        </option>
+        <option value="classic">
+          Texte et prix imprimés
+        </option>
+      </select>
+
+      <p class="small">
+        Encadrez un seul prix avec votre doigt,
+        sans inclure le nom du carburant.
+      </p>
+
+      <canvas id="ocrCanvas"
+        style="width:100%;
+        height:auto;
+        touch-action:none;
+        border-radius:8px;
+        margin-top:10px;">
+      </canvas>
+
+      <button type="button" id="ocrReset"
+        class="secondary">
+        ↔️ Réinitialiser le cadrage
+      </button>
+
+      <button type="button" id="ocrAnalyze">
+        🔍 Analyser le prix
+      </button>
+
+    </div>
 
     <p id="ocrStatus" class="small"
       role="status"></p>
@@ -34,6 +68,7 @@
       <summary class="small">
         Diagnostic de reconnaissance
       </summary>
+
       <pre id="ocrDebug"
         style="white-space:pre-wrap;
         overflow-wrap:anywhere;
@@ -41,8 +76,8 @@
     </details>
 
     <p class="small">
-      OCR 1.8.1 — Vérifiez les prix reconnus
-      avant de les enregistrer.
+      OCR 1.8.2 — Vérification obligatoire
+      avant enregistrement.
     </p>
   `;
 
@@ -51,18 +86,22 @@
   const get = id => document.getElementById(id);
 
   const file = get("ocrFile");
+  const canvas = get("ocrCanvas");
+  const ctx = canvas.getContext("2d");
   const status = get("ocrStatus");
-  const preview = get("ocrPreview");
   const results = get("ocrResults");
   const debug = get("ocrDebug");
 
+  let photo = null;
+  let selection = null;
+  let startPoint = null;
+  let pointerId = null;
   let busy = false;
-  let previewUrl = null;
-  let library = null;
   let generation = 0;
+  let library = null;
 
   // =====================================
-  // CHARGEMENT DU MOTEUR OCR
+  // MOTEUR TESSERACT
   // =====================================
 
   function loadOCR() {
@@ -81,12 +120,19 @@
           "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 
         script.onload = () => {
+
           if (window.Tesseract) {
+
             resolve();
+
           } else {
+
             library = null;
             script.remove();
-            reject(new Error("Moteur OCR indisponible."));
+
+            reject(
+              new Error("Moteur OCR indisponible.")
+            );
           }
         };
 
@@ -96,7 +142,7 @@
           script.remove();
 
           reject(
-            new Error("Impossible de charger le moteur OCR.")
+            new Error("Chargement OCR impossible.")
           );
         };
 
@@ -118,39 +164,65 @@
     file.value = "";
 
     if (camera) {
-      file.setAttribute("capture", "environment");
+
+      file.setAttribute(
+        "capture",
+        "environment"
+      );
+
     } else {
+
       file.removeAttribute("capture");
     }
 
     file.click();
   }
 
-  get("ocrCamera").onclick = () => choosePhoto(true);
+  get("ocrCamera").onclick =
+    () => choosePhoto(true);
 
-  get("ocrGallery").onclick = () => choosePhoto(false);
+  get("ocrGallery").onclick =
+    () => choosePhoto(false);
 
-  function resetOCR() {
+  function setBusy(value) {
+
+    busy = value;
+
+    for (const id of [
+      "ocrCamera",
+      "ocrGallery",
+      "ocrAnalyze",
+      "ocrReset",
+      "ocrMode"
+    ]) {
+
+      get(id).disabled = value;
+    }
+  }
+
+  function resetAll() {
 
     generation++;
+
+    photo = null;
+    selection = null;
+    startPoint = null;
+    pointerId = null;
 
     results.replaceChildren();
 
     status.textContent = "";
     debug.textContent = "";
 
-    preview.hidden = true;
-    preview.removeAttribute("src");
+    get("ocrTools").hidden = true;
 
-    if (previewUrl) {
-
-      URL.revokeObjectURL(previewUrl);
-
-      previewUrl = null;
-    }
+    canvas.width = 1;
+    canvas.height = 1;
   }
 
-  const observer = new MutationObserver(resetOCR);
+  const observer = new MutationObserver(
+    resetAll
+  );
 
   observer.observe(get("selectedStation"), {
 
@@ -162,339 +234,6 @@
 
   // =====================================
   // CHARGEMENT DE LA PHOTO
-  // =====================================
-
-  function loadImage(url) {
-
-    return new Promise((resolve, reject) => {
-
-      const img = new Image();
-
-      img.onload = () => resolve(img);
-
-      img.onerror = () => reject(
-        new Error("Impossible de lire cette photo.")
-      );
-
-      img.src = url;
-    });
-  }
-
-  // =====================================
-  // AGRANDISSEMENT ET FILTRES
-  // =====================================
-
-  function prepareImage(img, mode) {
-
-    const canvas = document.createElement("canvas");
-
-    const longest = Math.max(
-      img.naturalWidth,
-      img.naturalHeight
-    );
-
-    const scale = Math.min(
-      3,
-      2200 / longest
-    );
-
-    canvas.width = Math.max(
-      1,
-      Math.round(img.naturalWidth * scale)
-    );
-
-    canvas.height = Math.max(
-      1,
-      Math.round(img.naturalHeight * scale)
-    );
-
-    const ctx = canvas.getContext("2d", {
-      willReadFrequently: true
-    });
-
-    ctx.fillStyle = "#ffffff";
-
-    ctx.fillRect(
-      0, 0,
-      canvas.width,
-      canvas.height
-    );
-
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-
-    ctx.drawImage(
-      img,
-      0, 0,
-      canvas.width,
-      canvas.height
-    );
-
-    if (mode === "original") {
-      return canvas;
-    }
-
-    const pixels = ctx.getImageData(
-      0, 0,
-      canvas.width,
-      canvas.height
-    );
-
-    const data = pixels.data;
-
-    for (let i = 0; i < data.length; i += 4) {
-
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-
-      const gray =
-        r * 0.299 +
-        g * 0.587 +
-        b * 0.114;
-
-      let value = gray;
-
-      // Contraste renforce
-
-      if (mode === "contrast") {
-
-        value = (gray - 128) * 1.8 + 128;
-      }
-
-      // Noir et blanc inverse
-
-      if (mode === "inverse") {
-
-        value = 255 - (
-          (gray - 128) * 1.6 + 128
-        );
-      }
-
-      // Detection des chiffres LED rouges
-
-      if (mode === "red") {
-
-        const redStrength =
-          r - Math.max(g, b);
-
-        const isRed =
-          r > 95 &&
-          redStrength > 25;
-
-        value = isRed ? 0 : 255;
-      }
-
-      // Detection des chiffres lumineux
-
-      if (mode === "bright") {
-
-        value = gray > 165 ? 0 : 255;
-      }
-
-      value = Math.max(
-        0,
-        Math.min(255, value)
-      );
-
-      data[i] = value;
-      data[i + 1] = value;
-      data[i + 2] = value;
-      data[i + 3] = 255;
-    }
-
-    ctx.putImageData(pixels, 0, 0);
-
-    return canvas;
-  }
-
-  // =====================================
-  // EXTRACTION DES PRIX
-  // =====================================
-
-  function extractPrices(text) {
-
-    const found = new Map();
-
-    function add(value, inferred = false) {
-
-      const number = Number(value);
-
-      if (
-        !Number.isFinite(number) ||
-        number < 0.5 ||
-        number > 5
-      ) return;
-
-      const price = number.toFixed(3);
-
-      if (
-        !found.has(price) ||
-        found.get(price).inferred
-      ) {
-
-        found.set(price, {
-          price,
-          inferred
-        });
-      }
-    }
-
-    const lines = text.split(/\r?\n/);
-
-    for (const rawLine of lines) {
-
-      const line = rawLine
-        .replace(/[’'·:]/g, ".")
-        .replace(/(\d)[ \t]*[.,][ \t]*(\d)/g, "$1.$2");
-
-      // Prix avec point ou virgule
-      // Exemples : 1.58 / 1.580
-
-      const normal =
-        /(?:^|[^\d.,])([0-5][.,]\d{2,3})(?![\d.,])/g;
-
-      let match;
-
-      while ((match = normal.exec(line)) !== null) {
-
-        add(match[1].replace(",", "."));
-      }
-
-      // Chiffres sans separateur
-      // Exemple : 1580 devient 1.580
-      // Hypothese a confirmer manuellement
-
-      const compact =
-        /(?:^|[^\d.,])([0-5]\d{2,3})(?![\d.,])/g;
-
-      while ((match = compact.exec(line)) !== null) {
-
-        const digits = match[1];
-
-        add(
-          digits[0] + "." + digits.slice(1),
-          true
-        );
-      }
-
-      // Prix avec chiffres espaces
-      // Exemple : 1 580
-
-      const spaced =
-        /(?:^|[^\d.,])([0-5])[ \t]+(\d{2,3})(?![\d.,])/g;
-
-      while ((match = spaced.exec(line)) !== null) {
-
-        add(
-          match[1] + "." + match[2],
-          true
-        );
-      }
-    }
-
-    return [...found.values()];
-  }
-
-  // =====================================
-  // AFFICHAGE DES PRIX DETECTES
-  // =====================================
-
-  function renderPrices(prices, isCurrent) {
-
-    results.replaceChildren();
-
-    const heading = document.createElement("p");
-
-    heading.textContent =
-      "Comparez les prix avec la photo et choisissez le carburant :";
-
-    results.appendChild(heading);
-
-    for (const item of prices) {
-
-      const row = document.createElement("div");
-
-      row.className = "searchItem";
-
-      const label = document.createElement("strong");
-
-      label.textContent = item.price + " CHF/L ?";
-
-      row.appendChild(label);
-
-      const info = document.createElement("p");
-
-      info.className = "small";
-
-      info.textContent = item.inferred
-        ? "Separateur decimal reconstitue. A verifier."
-        : "Prix potentiel. A verifier sur la photo.";
-
-      row.appendChild(info);
-
-      const select = document.createElement("select");
-
-      const options = [
-
-        ["", "Choisir le carburant"],
-        ["price95", "Essence SP95"],
-        ["price98", "Essence SP98"],
-        ["priceDiesel", "Diesel"]
-
-      ];
-
-      for (const [value, name] of options) {
-
-        const option = document.createElement("option");
-
-        option.value = value;
-        option.textContent = name;
-
-        select.appendChild(option);
-      }
-
-      row.appendChild(select);
-
-      const apply = document.createElement("button");
-
-      apply.type = "button";
-
-      apply.textContent = "Utiliser ce prix";
-
-      apply.onclick = () => {
-
-        if (!isCurrent() || saving) return;
-
-        if (!select.value) {
-
-          status.textContent =
-            "Choisissez d'abord le carburant.";
-
-          return;
-        }
-
-        const target = get(select.value);
-
-        if (
-          target.value &&
-          !confirm("Remplacer le prix deja saisi ?")
-        ) return;
-
-        target.value = item.price;
-
-        status.textContent =
-          "Prix ajoute au formulaire. Verifiez-le.";
-      };
-
-      row.appendChild(apply);
-
-      results.appendChild(row);
-    }
-  }
-
-  // =====================================
-  // ANALYSE MULTIPLE DE LA PHOTO
   // =====================================
 
   file.onchange = async () => {
@@ -516,25 +255,867 @@
       return;
     }
 
-    const stationId = selectedStation.id;
-
-    resetOCR();
+    resetAll();
 
     const token = generation;
 
-    busy = true;
+    const url = URL.createObjectURL(image);
 
-    get("ocrCamera").disabled = true;
-    get("ocrGallery").disabled = true;
+    setBusy(true);
 
-    previewUrl = URL.createObjectURL(image);
+    try {
 
-    preview.src = previewUrl;
-    preview.hidden = false;
+      const img = await new Promise(
+        (resolve, reject) => {
 
-    let worker = null;
+          const element = new Image();
 
-    let activePass = "";
+          element.onload =
+            () => resolve(element);
+
+          element.onerror =
+            () => reject(
+              new Error("Photo illisible.")
+            );
+
+          element.src = url;
+        }
+      );
+
+      if (token !== generation) return;
+
+      const scale = Math.min(
+        1,
+        2400 / Math.max(
+          img.naturalWidth,
+          img.naturalHeight
+        )
+      );
+
+      photo = document.createElement("canvas");
+
+      photo.width = Math.max(
+        1,
+        Math.round(img.naturalWidth * scale)
+      );
+
+      photo.height = Math.max(
+        1,
+        Math.round(img.naturalHeight * scale)
+      );
+
+      photo.getContext("2d").drawImage(
+        img,
+        0,
+        0,
+        photo.width,
+        photo.height
+      );
+
+      canvas.width = photo.width;
+      canvas.height = photo.height;
+
+      get("ocrTools").hidden = false;
+
+      redraw();
+
+      status.textContent =
+        "Encadrez un prix puis lancez l'analyse.";
+
+    } catch (error) {
+
+      if (token === generation) {
+
+        status.textContent = error.message;
+      }
+
+    } finally {
+
+      URL.revokeObjectURL(url);
+
+      setBusy(false);
+    }
+  };
+
+  // =====================================
+  // CADRAGE TACTILE
+  // =====================================
+
+  function point(event) {
+
+    const rect = canvas.getBoundingClientRect();
+
+    return {
+
+      x: Math.max(
+        0,
+        Math.min(
+          canvas.width,
+          (event.clientX - rect.left) *
+          canvas.width / rect.width
+        )
+      ),
+
+      y: Math.max(
+        0,
+        Math.min(
+          canvas.height,
+          (event.clientY - rect.top) *
+          canvas.height / rect.height
+        )
+      )
+    };
+  }
+
+  function redraw() {
+
+    if (!photo) return;
+
+    ctx.clearRect(
+      0, 0,
+      canvas.width,
+      canvas.height
+    );
+
+    ctx.drawImage(photo, 0, 0);
+
+    if (!selection) return;
+
+    const {x, y, w, h} = selection;
+
+    ctx.fillStyle = "rgba(0,0,0,0.40)";
+
+    ctx.fillRect(
+      0, 0,
+      canvas.width,
+      y
+    );
+
+    ctx.fillRect(
+      0, y + h,
+      canvas.width,
+      canvas.height - y - h
+    );
+
+    ctx.fillRect(
+      0, y,
+      x, h
+    );
+
+    ctx.fillRect(
+      x + w, y,
+      canvas.width - x - w,
+      h
+    );
+
+    ctx.strokeStyle = "#22c55e";
+
+    ctx.lineWidth = Math.max(
+      3,
+      canvas.width / 150
+    );
+
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  canvas.addEventListener(
+    "pointerdown",
+    event => {
+
+      if (busy || !photo) return;
+
+      if (pointerId !== null) return;
+
+      event.preventDefault();
+
+      pointerId = event.pointerId;
+
+      canvas.setPointerCapture(pointerId);
+
+      startPoint = point(event);
+
+      selection = null;
+
+      redraw();
+    }
+  );
+
+  canvas.addEventListener(
+    "pointermove",
+    event => {
+
+      if (
+        busy ||
+        !startPoint ||
+        event.pointerId !== pointerId
+      ) return;
+
+      const end = point(event);
+
+      selection = {
+
+        x: Math.min(startPoint.x, end.x),
+
+        y: Math.min(startPoint.y, end.y),
+
+        w: Math.abs(end.x - startPoint.x),
+
+        h: Math.abs(end.y - startPoint.y)
+      };
+
+      redraw();
+    }
+  );
+
+  function finishSelection(event) {
+
+    if (event.pointerId !== pointerId) return;
+
+    startPoint = null;
+    pointerId = null;
+
+    if (
+      selection &&
+      (
+        selection.w < 15 ||
+        selection.h < 10
+      )
+    ) {
+
+      selection = null;
+    }
+
+    redraw();
+  }
+
+  canvas.addEventListener(
+    "pointerup",
+    finishSelection
+  );
+
+  canvas.addEventListener(
+    "pointercancel",
+    finishSelection
+  );
+
+  get("ocrReset").onclick = () => {
+
+    if (busy) return;
+
+    selection = null;
+
+    redraw();
+  };
+
+  // =====================================
+  // EXTRACTION DE LA ZONE
+  // =====================================
+
+  function cropImage() {
+
+    const area = selection || {
+
+      x: 0,
+      y: 0,
+      w: photo.width,
+      h: photo.height
+    };
+
+    const scale = Math.min(
+      4,
+      1200 / Math.max(area.w, area.h)
+    );
+
+    const crop = document.createElement("canvas");
+
+    crop.width = Math.max(
+      1,
+      Math.round(area.w * scale)
+    );
+
+    crop.height = Math.max(
+      1,
+      Math.round(area.h * scale)
+    );
+
+    const c = crop.getContext("2d");
+
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
+
+    c.drawImage(
+
+      photo,
+
+      area.x,
+      area.y,
+      area.w,
+      area.h,
+
+      0,
+      0,
+      crop.width,
+      crop.height
+
+    );
+
+    return crop;
+  }
+
+  // =====================================
+  // FILTRES POUR CHIFFRES LED
+  // =====================================
+
+  function createMask(source, mode, threshold) {
+
+    const c = document.createElement("canvas");
+
+    c.width = source.width;
+    c.height = source.height;
+
+    const context = c.getContext("2d", {
+      willReadFrequently: true
+    });
+
+    context.drawImage(source, 0, 0);
+
+    const pixels = context.getImageData(
+      0, 0,
+      c.width,
+      c.height
+    );
+
+    const data = pixels.data;
+
+    const mask = new Uint8Array(
+      c.width * c.height
+    );
+
+    for (
+      let i = 0, p = 0;
+      i < data.length;
+      i += 4, p++
+    ) {
+
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+
+      const gray =
+        r * 0.299 +
+        g * 0.587 +
+        b * 0.114;
+
+      let active = false;
+
+      if (mode === "bright") {
+
+        active = gray >= threshold;
+
+      } else if (mode === "red") {
+
+        active =
+          r > 130 &&
+          r - Math.max(g, b) > threshold;
+
+      } else if (mode === "lightred") {
+
+        active =
+          r > 180 &&
+          g > threshold &&
+          b > threshold;
+
+      } else if (mode === "dark") {
+
+        active = gray < threshold;
+      }
+
+      mask[p] = active ? 1 : 0;
+
+      const value = active ? 0 : 255;
+
+      data[i] = value;
+      data[i + 1] = value;
+      data[i + 2] = value;
+      data[i + 3] = 255;
+    }
+
+    context.putImageData(pixels, 0, 0);
+
+    return {
+
+      canvas: c,
+      mask,
+      width: c.width,
+      height: c.height
+    };
+  }
+
+  // =====================================
+  // CHIFFRES A SEPT SEGMENTS
+  // =====================================
+
+  // Ordre des segments :
+  // haut, haut gauche, haut droite,
+  // milieu, bas gauche, bas droite, bas.
+
+  const DIGITS = {
+
+    "0": "1110111",
+    "1": "0010010",
+    "2": "1011101",
+    "3": "1011011",
+    "4": "0111010",
+    "5": "1101011",
+    "6": "1101111",
+    "7": "1010010",
+    "8": "1111111",
+    "9": "1111011"
+  };
+
+  function segmentDensity(
+    image,
+    box,
+    x1, y1,
+    x2, y2
+  ) {
+
+    const left = Math.floor(
+      box.x + box.w * x1
+    );
+
+    const right = Math.ceil(
+      box.x + box.w * x2
+    );
+
+    const top = Math.floor(
+      box.y + box.h * y1
+    );
+
+    const bottom = Math.ceil(
+      box.y + box.h * y2
+    );
+
+    let active = 0;
+    let total = 0;
+
+    for (let y = top; y < bottom; y++) {
+
+      for (let x = left; x < right; x++) {
+
+        if (
+          x < 0 ||
+          y < 0 ||
+          x >= image.width ||
+          y >= image.height
+        ) continue;
+
+        total++;
+
+        active += image.mask[
+          y * image.width + x
+        ];
+      }
+    }
+
+    return total ? active / total : 0;
+  }
+
+  function decodeDigit(image, box) {
+
+    if (
+      box.h > 10 &&
+      box.w / box.h < 0.24
+    ) {
+
+      const density = segmentDensity(
+        image,
+        box,
+        0, 0, 1, 1
+      );
+
+      if (density >= 0.30) {
+
+        return "1";
+      }
+
+      return null;
+    }
+
+    const regions = [
+
+      [0.22, 0.00, 0.78, 0.20],
+
+      [0.00, 0.12, 0.30, 0.45],
+
+      [0.70, 0.12, 1.00, 0.45],
+
+      [0.22, 0.40, 0.78, 0.60],
+
+      [0.00, 0.55, 0.30, 0.88],
+
+      [0.70, 0.55, 1.00, 0.88],
+
+      [0.22, 0.80, 0.78, 1.00]
+    ];
+
+    const densities = regions.map(
+      region => segmentDensity(
+        image,
+        box,
+        ...region
+      )
+    );
+
+    const pattern = densities.map(
+      density => density >= 0.32
+        ? "1"
+        : "0"
+    ).join("");
+
+    for (
+      const [digit, expected]
+      of Object.entries(DIGITS)
+    ) {
+
+      if (pattern === expected) {
+
+        return digit;
+      }
+    }
+
+    return null;
+  }
+
+  // =====================================
+  // SEPARATION DES CHIFFRES
+  // =====================================
+
+  function findDigitBoxes(image) {
+
+    const {mask, width, height} = image;
+
+    const columns = new Uint32Array(width);
+
+    for (let x = 0; x < width; x++) {
+
+      for (let y = 0; y < height; y++) {
+
+        columns[x] += mask[y * width + x];
+      }
+    }
+
+    const minimum = Math.max(
+      2,
+      Math.round(height * 0.025)
+    );
+
+    const boxes = [];
+
+    let start = -1;
+
+    for (let x = 0; x <= width; x++) {
+
+      const active =
+        x < width &&
+        columns[x] >= minimum;
+
+      if (active && start < 0) {
+
+        start = x;
+      }
+
+      if (!active && start >= 0) {
+
+        const end = x;
+
+        let top = height;
+        let bottom = -1;
+
+        for (
+          let xx = start;
+          xx < end;
+          xx++
+        ) {
+
+          for (
+            let yy = 0;
+            yy < height;
+            yy++
+          ) {
+
+            if (mask[yy * width + xx]) {
+
+              top = Math.min(top, yy);
+
+              bottom = Math.max(bottom, yy);
+            }
+          }
+        }
+
+        if (bottom >= top) {
+
+          boxes.push({
+
+            x: start,
+
+            y: top,
+
+            w: end - start,
+
+            h: bottom - top + 1
+          });
+        }
+
+        start = -1;
+      }
+    }
+
+    const maxHeight = Math.max(
+      0,
+      ...boxes.map(box => box.h)
+    );
+
+    if (maxHeight < 12) return [];
+
+    // Elimine notamment le point decimal.
+    // Conserve les petits chiffres finaux.
+
+    return boxes.filter(box =>
+
+      box.h >= maxHeight * 0.32 &&
+      box.w >= 2 &&
+      box.w / box.h < 1.2
+
+    );
+  }
+
+  function readSevenSegments(image) {
+
+    const boxes = findDigitBoxes(image);
+
+    if (
+      boxes.length !== 3 &&
+      boxes.length !== 4
+    ) {
+
+      return {
+
+        text: "",
+        boxes: boxes.length
+      };
+    }
+
+    const digits = boxes.map(
+      box => decodeDigit(image, box)
+    );
+
+    if (digits.some(digit => digit === null)) {
+
+      return {
+
+        text: digits.map(
+          digit => digit ?? "?"
+        ).join(""),
+
+        boxes: boxes.length
+      };
+    }
+
+    return {
+
+      text: digits.join(""),
+
+      boxes: boxes.length
+    };
+  }
+
+  // =====================================
+  // VALIDATION DES PRIX
+  // =====================================
+
+  function extractPrices(text) {
+
+    const prices = new Set();
+
+    function add(value) {
+
+      const n = Number(value);
+
+      if (
+        Number.isFinite(n) &&
+        n >= 0.5 &&
+        n <= 5
+      ) {
+
+        prices.add(n.toFixed(3));
+      }
+    }
+
+    const clean = text
+      .replace(/,/g, ".")
+      .trim();
+
+    const matches = clean.match(
+      /\b[0-5]\.\d{2,3}\b/g
+    ) || [];
+
+    for (const match of matches) {
+
+      add(match);
+    }
+
+    // Accepte les chiffres compacts
+    // uniquement sur une ligne isolee.
+
+    for (const line of clean.split(/\r?\n/)) {
+
+      const value = line.trim();
+
+      if (/^[0-5]\d{2,3}$/.test(value)) {
+
+        add(
+          value[0] + "." + value.slice(1)
+        );
+      }
+    }
+
+    return [...prices];
+  }
+
+  // =====================================
+  // AFFICHAGE DES RESULTATS
+  // =====================================
+
+  function renderResults(items, isCurrent) {
+
+    results.replaceChildren();
+
+    const heading = document.createElement("p");
+
+    heading.textContent =
+      "Vérifiez le prix sur la photo puis choisissez le carburant.";
+
+    results.appendChild(heading);
+
+    for (const item of items) {
+
+      const row = document.createElement("div");
+
+      row.className = "searchItem";
+
+      const label = document.createElement("strong");
+
+      label.textContent =
+        item.price + " CHF/L ?";
+
+      row.appendChild(label);
+
+      const info = document.createElement("p");
+
+      info.className = "small";
+
+      info.textContent =
+        "Méthodes : " +
+        [...item.methods].join(", ") +
+        ". Prix à confirmer.";
+
+      row.appendChild(info);
+
+      const select = document.createElement("select");
+
+      const options = [
+
+        ["", "Choisir le carburant"],
+
+        ["price95", "Essence SP95"],
+
+        ["price98", "Essence SP98"],
+
+        ["priceDiesel", "Diesel"]
+      ];
+
+      for (const [value, name] of options) {
+
+        const option =
+          document.createElement("option");
+
+        option.value = value;
+        option.textContent = name;
+
+        select.appendChild(option);
+      }
+
+      row.appendChild(select);
+
+      const apply = document.createElement("button");
+
+      apply.type = "button";
+
+      apply.textContent =
+        "Utiliser ce prix";
+
+      apply.onclick = () => {
+
+        if (
+          !isCurrent() ||
+          saving ||
+          busy
+        ) return;
+
+        if (!select.value) {
+
+          status.textContent =
+            "Choisissez le carburant.";
+
+          return;
+        }
+
+        const target = get(select.value);
+
+        if (
+          target.value &&
+          !confirm("Remplacer le prix déjà saisi ?")
+        ) return;
+
+        target.value = item.price;
+
+        status.textContent =
+          "Prix ajouté. Vous pouvez cadrer le prix suivant.";
+      };
+
+      row.appendChild(apply);
+
+      results.appendChild(row);
+    }
+  }
+
+  // =====================================
+  // ANALYSE PRINCIPALE
+  // =====================================
+
+  get("ocrAnalyze").onclick = async () => {
+
+    if (
+      busy ||
+      saving ||
+      !photo ||
+      !selectedStation
+    ) return;
+
+    const mode = get("ocrMode").value;
+
+    if (mode === "led" && !selection) {
+
+      status.textContent =
+        "Encadrez d'abord un seul prix avec votre doigt.";
+
+      return;
+    }
+
+    const token = generation;
+
+    const stationId = selectedStation.id;
 
     const isCurrent = () =>
 
@@ -543,186 +1124,243 @@
       selectedStation.id === stationId &&
       currentPage === "Station";
 
+    setBusy(true);
+
+    results.replaceChildren();
+
+    debug.textContent = "";
+
+    let worker = null;
+
+    const detected = new Map();
+
+    function addPrices(text, method) {
+
+      for (const price of extractPrices(text)) {
+
+        if (!detected.has(price)) {
+
+          detected.set(price, {
+
+            price,
+
+            methods: new Set()
+          });
+        }
+
+        detected.get(price).methods.add(method);
+      }
+    }
+
     try {
 
-      status.textContent =
-        "Preparation de la photo...";
+      const crop = cropImage();
 
-      const img = await loadImage(previewUrl);
+      const filters = [
 
-      if (!isCurrent()) return;
+        ["bright", 175],
 
-      status.textContent =
-        "Chargement du moteur OCR...";
+        ["bright", 205],
 
-      await loadOCR();
+        ["lightred", 110],
 
-      if (!isCurrent()) return;
+        ["lightred", 160],
 
-      worker = await Tesseract.createWorker(
-        "eng",
-        1,
-        {
-          logger: message => {
+        ["red", 45],
 
-            if (
-              isCurrent() &&
-              message.status === "recognizing text"
-            ) {
-
-              status.textContent =
-                activePass + " : " +
-                Math.round(message.progress * 100) +
-                " %";
-            }
-          }
-        }
-      );
-
-      const modes = [
-
-        {
-          mode: "original",
-          name: "Photo originale",
-          psm: "11",
-          digits: false
-        },
-
-        {
-          mode: "contrast",
-          name: "Contraste renforce",
-          psm: "11",
-          digits: true
-        },
-
-        {
-          mode: "red",
-          name: "Filtre LED rouges",
-          psm: "6",
-          digits: true
-        },
-
-        {
-          mode: "inverse",
-          name: "Contraste inverse",
-          psm: "11",
-          digits: true
-        },
-
-        {
-          mode: "bright",
-          name: "Chiffres lumineux",
-          psm: "6",
-          digits: true
-        }
-
+        ["dark", 100]
       ];
 
-      const detected = new Map();
+      // -------------------------------
+      // MOTEUR SEPT SEGMENTS
+      // -------------------------------
 
-      for (let i = 0; i < modes.length; i++) {
+      if (mode === "led") {
 
-        if (!isCurrent()) return;
-
-        const config = modes[i];
-
-        activePass =
-          "Analyse " + (i + 1) +
-          "/" + modes.length +
-          " - " + config.name;
-
-        status.textContent = activePass;
-
-        const canvas = prepareImage(
-          img,
-          config.mode
-        );
-
-        try {
-
-          await worker.setParameters({
-
-            tessedit_pageseg_mode: config.psm,
-
-            tessedit_char_whitelist:
-              config.digits
-                ? "0123456789.,"
-                : ""
-
-          });
-
-          const response =
-            await worker.recognize(canvas);
+        for (let i = 0; i < filters.length; i++) {
 
           if (!isCurrent()) return;
 
-          const text = response.data.text || "";
+          status.textContent =
+            "Analyse LED " +
+            (i + 1) +
+            "/" +
+            filters.length;
+
+          const [name, threshold] = filters[i];
+
+          const image = createMask(
+            crop,
+            name,
+            threshold
+          );
+
+          const result = readSevenSegments(
+            image
+          );
+
+          const method =
+            "LED " + name + " " + threshold;
 
           debug.textContent +=
-            "\n--- " + config.name + " ---\n" +
-            (text.trim() || "[Aucun texte]") +
-            "\n";
 
-          const prices = extractPrices(text);
+            method + " : " +
 
-          for (const item of prices) {
+            (result.text || "aucune lecture") +
 
-            const previous = detected.get(item.price);
+            " (" + result.boxes + " zones)\n";
 
-            if (!previous) {
+          addPrices(result.text, method);
 
-              detected.set(item.price, {
-                ...item,
-                count: 1
-              });
+          image.canvas.width = 1;
+          image.canvas.height = 1;
 
-            } else {
+          await new Promise(
+            resolve => setTimeout(resolve, 0)
+          );
+        }
+      }
 
-              previous.count++;
+      // -------------------------------
+      // MOTEUR OCR CLASSIQUE
+      // -------------------------------
 
-              previous.inferred =
-                previous.inferred && item.inferred;
+      try {
+
+        status.textContent =
+          "Chargement du moteur OCR classique...";
+
+        await loadOCR();
+
+        if (!isCurrent()) return;
+
+        worker = await Tesseract.createWorker(
+
+          "eng",
+
+          1,
+
+          {
+            logger: message => {
+
+              if (
+                isCurrent() &&
+                message.status === "recognizing text"
+              ) {
+
+                status.textContent =
+                  "Analyse OCR : " +
+                  Math.round(
+                    message.progress * 100
+                  ) +
+                  " %";
+              }
             }
           }
+        );
 
-        } finally {
+        await worker.setParameters({
 
-          canvas.width = 1;
-          canvas.height = 1;
+          tessedit_pageseg_mode:
+            selection ? "7" : "11",
+
+          tessedit_char_whitelist:
+            "0123456789.,"
+        });
+
+        const original =
+          await worker.recognize(crop);
+
+        if (!isCurrent()) return;
+
+        const text = original.data.text || "";
+
+        debug.textContent +=
+          "\nOCR original : " + text + "\n";
+
+        addPrices(text, "OCR original");
+
+        if (mode === "led") {
+
+          for (const [name, threshold] of [
+            ["bright", 175],
+            ["lightred", 110]
+          ]) {
+
+            if (!isCurrent()) return;
+
+            const image = createMask(
+              crop,
+              name,
+              threshold
+            );
+
+            try {
+
+              const response =
+                await worker.recognize(
+                  image.canvas
+                );
+
+              if (!isCurrent()) return;
+
+              const text =
+                response.data.text || "";
+
+              const method =
+                "OCR " + name;
+
+              debug.textContent +=
+                method + " : " + text + "\n";
+
+              addPrices(text, method);
+
+            } finally {
+
+              image.canvas.width = 1;
+              image.canvas.height = 1;
+            }
+          }
         }
+
+      } catch (error) {
+
+        if (!isCurrent()) return;
+
+        debug.textContent +=
+          "\nErreur OCR : " + error.message;
       }
 
       if (!isCurrent()) return;
 
-      const prices = [...detected.values()];
+      const items = [...detected.values()];
 
-      prices.sort((a, b) =>
-        b.count - a.count ||
-        Number(a.inferred) - Number(b.inferred)
+      items.sort(
+        (a, b) =>
+          b.methods.size - a.methods.size
       );
 
-      if (!prices.length) {
+      if (!items.length) {
 
         status.textContent =
-          "Aucun prix reconnu apres 5 analyses. " +
-          "Essayez une photo plus proche ou consultez le diagnostic.";
+          "Aucun prix reconnu. Ajustez le cadrage ou utilisez la saisie manuelle.";
 
         return;
       }
 
       status.textContent =
-        prices.length +
-        " prix potentiel(s) detecte(s). " +
-        "Verification manuelle obligatoire.";
+        items.length +
+        " prix potentiel(s). Vérification obligatoire.";
 
-      renderPrices(prices, isCurrent);
+      renderResults(items, isCurrent);
 
     } catch (error) {
 
       if (isCurrent()) {
 
         status.textContent =
-          "Analyse impossible : " + error.message;
+          "Analyse impossible : " +
+          error.message;
       }
 
     } finally {
@@ -730,6 +1368,7 @@
       try {
 
         if (worker) {
+
           await worker.terminate();
         }
 
@@ -739,11 +1378,7 @@
 
       } finally {
 
-        busy = false;
-
-        get("ocrCamera").disabled = false;
-
-        get("ocrGallery").disabled = false;
+        setBusy(false);
       }
     }
   };
